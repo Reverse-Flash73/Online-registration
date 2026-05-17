@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Exam Registration System | የፈተና ምዝገባ ስርዓት</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        primary: { DEFAULT:'#0d7f72', foreground:'#ffffff', light:'#e6f4f2' },
+        accent:  { DEFAULT:'#f59e0b', foreground:'#1a1a1a' }
+      },
+      fontFamily: { sans: ['Inter','system-ui','sans-serif'] }
+    }
+  }
+}
+</script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:Inter,system-ui,sans-serif;background:#f4f9f9;color:#1a2e2d}
+  .am{font-size:1.05em;line-height:1.7}
+  input,select,textarea{outline:none}
+  input:focus,select:focus,textarea:focus{border-color:#0d7f72!important;box-shadow:0 0 0 3px rgba(13,127,114,.15)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;padding:.55rem 1.2rem;border-radius:.5rem;font-weight:600;font-size:.92rem;cursor:pointer;transition:all .15s;border:none}
+  .btn-primary{background:#0d7f72;color:#fff}.btn-primary:hover{background:#0a6862}
+  .btn-outline{background:#fff;color:#0d7f72;border:1.5px solid #0d7f72}.btn-outline:hover{background:#e6f4f2}
+  .btn-danger{background:#ef4444;color:#fff}.btn-danger:hover{background:#dc2626}
+  .btn-ghost{background:transparent;color:#0d7f72;padding:.4rem .8rem}.btn-ghost:hover{background:#e6f4f2}
+  .btn:disabled{opacity:.55;cursor:not-allowed}
+  .card{background:#fff;border-radius:.75rem;border:1px solid #d6e9e7;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .badge{display:inline-block;padding:.15rem .65rem;border-radius:9999px;font-size:.75rem;font-weight:600}
+  .badge-green{background:#dcfce7;color:#166534}
+  .badge-yellow{background:#fef9c3;color:#854d0e}
+  .badge-blue{background:#dbeafe;color:#1e40af}
+  .badge-gray{background:#f3f4f6;color:#4b5563}
+  .badge-red{background:#fee2e2;color:#991b1b}
+  .input{width:100%;padding:.55rem .8rem;border:1.5px solid #c8dedd;border-radius:.45rem;font-size:.95rem;background:#fff}
+  .label{display:block;font-size:.85rem;font-weight:600;color:#374151;margin-bottom:.3rem}
+  .alert-success{background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;border-radius:.5rem;padding:.75rem 1rem;font-size:.9rem}
+  .alert-error{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:.5rem;padding:.75rem 1rem;font-size:.9rem}
+  .tab{padding:.45rem 1rem;border-radius:.4rem;font-weight:500;cursor:pointer;font-size:.9rem;color:#6b7280;transition:all .15s}
+  .tab.active{background:#0d7f72;color:#fff}
+  .progress-bar{height:.5rem;background:#d1faf5;border-radius:9999px;overflow:hidden}
+  .progress-fill{height:100%;background:#0d7f72;border-radius:9999px;transition:width .5s}
+  .nav-link{padding:.4rem .8rem;border-radius:.4rem;font-size:.92rem;font-weight:500;cursor:pointer;color:rgba(255,255,255,.85);transition:all .15s}
+  .nav-link:hover,.nav-link.active{background:rgba(255,255,255,.15);color:#fff}
+  .step-dot{width:2rem;height:2rem;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem;flex-shrink:0}
+  .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:100;display:flex;align-items:center;justify-content:center;padding:1rem}
+  .modal{background:#fff;border-radius:.75rem;width:100%;max-width:520px;max-height:90vh;overflow-y:auto}
+  [x-cloak]{display:none!important}
+  @media(max-width:640px){.hide-mobile{display:none!important}}
+</style>
+</head>
+<body>
+
+<script>
+// ==================== DATA STORE (localStorage) ====================
+const STORE = {
+  getStudents(){ try{ return JSON.parse(localStorage.getItem('ers_students')||'[]') }catch(e){return[]} },
+  saveStudents(s){ localStorage.setItem('ers_students', JSON.stringify(s)) },
+  getRegistrations(){ try{ return JSON.parse(localStorage.getItem('ers_registrations')||'[]') }catch(e){return[]} },
+  saveRegistrations(r){ localStorage.setItem('ers_registrations', JSON.stringify(r)) },
+  getCurrentUser(){ try{ return JSON.parse(localStorage.getItem('ers_user')||'null') }catch(e){return null} },
+  setCurrentUser(u){ localStorage.setItem('ers_user', JSON.stringify(u)) },
+  logout(){ localStorage.removeItem('ers_user') },
+  getLang(){ return localStorage.getItem('ers_lang')||'en' },
+  setLang(l){ localStorage.setItem('ers_lang', l) }
+};
+
+// Seed admin if not exists
+(function seedAdmin(){
+  const students = STORE.getStudents();
+  if(!students.find(s=>s.email==='admin@exam.et')){
+    students.unshift({
+      id:'admin', studentId:'admin@exam.et', fullName:'Administrator',
+      email:'admin@exam.et', phone:'', department:'Administration', year:0, isAdmin:true,
+      createdAt: new Date().toISOString()
+    });
+    STORE.saveStudents(students);
+  }
+})();
+
+// ==================== EXAM DATA (built-in) ====================
+const EXAMS = [
+  {id:1, title:'National University Entrance Examination 2024', titleAm:'የዩኒቨርሲቲ መግቢያ ፈተና 2024', subject:'Mathematics', subjectAm:'ሒሳብ', description:'Comprehensive mathematics examination for university admission.', descriptionAm:'ለዩኒቨርሲቲ ገቢ ሒሳብ ፈተና።', examDate:'2024-07-15', startTime:'08:00', duration:180, location:'Addis Ababa University, Main Hall', locationAm:'አዲስ አበባ ዩኒቨርሲቲ, ዋና አዳራሽ', totalSeats:500, status:'open'},
+  {id:2, title:'Ethiopian Medical Licensing Examination', titleAm:'የኢትዮጵያ የሕክምና ፈቃድ ፈተና', subject:'Medicine', subjectAm:'ሕክምና', description:'Licensing exam for medical graduates seeking professional certification.', descriptionAm:'ለህክምና ምሩቃን የሙያ ፈቃድ ፈተና።', examDate:'2024-08-20', startTime:'09:00', duration:240, location:'Ethiopian Medical Center, Examination Hall A', locationAm:'የኢትዮጵያ ሕክምና ማዕከል, አዳራሽ ሀ', totalSeats:200, status:'open'},
+  {id:3, title:'Civil Service Entrance Examination - Engineering', titleAm:'የሲቪል ሰርቪስ መግቢያ ፈተና - ምህንድስና', subject:'Engineering', subjectAm:'ምህንድስና', description:'Entrance exam for engineering positions in the Ethiopian civil service.', descriptionAm:'በኢትዮጵያ ሲቪል ሰርቪስ ለምህንድስና ቦታ።', examDate:'2024-09-10', startTime:'10:00', duration:150, location:'Ministry of Public Works, Conference Room', locationAm:'የሕዝብ ስራዎች ሚኒስቴር, ኮንፈረንስ ክፍል', totalSeats:300, status:'upcoming'},
+  {id:4, title:'Ethiopian Bar Association Examination', titleAm:'የኢትዮጵያ የጠበቆች ማህበር ፈተና', subject:'Law', subjectAm:'ሕግ', description:'Bar examination for law graduates seeking legal practice license.', descriptionAm:'ለሕግ ምሩቃን የሙያ ፈቃድ ፈተና።', examDate:'2024-06-01', startTime:'09:00', duration:180, location:'Addis Ababa, Justice Hall', locationAm:'አዲስ አበባ, ፍትህ አዳራሽ', totalSeats:150, status:'closed'},
+  {id:5, title:'National Teaching Certification Examination', titleAm:'ብሔራዊ የመምህርነት ምስክር ወረቀት ፈተና', subject:'Education', subjectAm:'ትምህርት', description:'Certification exam for teachers to practice in public schools.', descriptionAm:'በመንግስት ትምህርት ቤቶች ለሚሰሩ አስተማሪዎች ምስክር ወረቀት ፈተና።', examDate:'2024-10-05', startTime:'08:30', duration:120, location:'Ministry of Education, Main Building', locationAm:'የትምህርት ሚኒስቴር, ዋና ሕንፃ', totalSeats:1000, status:'upcoming'}
+];
+
+// ==================== I18N ====================
+const T = {
+  en:{
+    appName:'Exam Registration System', home:'Home', exams:'Available Exams', dashboard:'Dashboard',
+    admin:'Admin Panel', login:'Login', logout:'Logout', register:'Register',
+    heroTitle:'National & Institutional Exam Portal',
+    heroSub:'Your secure gateway to register and manage your academic examinations.',
+    viewExams:'View Exams', createAccount:'Create Account',
+    fullName:'Full Name', studentId:'Student ID', email:'Email Address',
+    phone:'Phone Number (Optional)', department:'Department (Optional)', year:'Year (Optional)',
+    password:'Student ID (used as password)', confirmId:'Confirm Student ID',
+    alreadyHave:'Already have an account?', dontHave:"Don't have an account?",
+    loginSuccess:'Welcome back!', registerSuccess:'Account created successfully!',
+    invalidCreds:'Invalid email or Student ID. Please try again.',
+    idMismatch:'Student IDs do not match.', emailTaken:'This email is already registered.',
+    registerForExam:'Register for Exam', seatsAvail:'Seats Available',
+    regSuccess:'Registration submitted! Pending admin approval.',
+    alreadyReg:'You are already registered for this exam.',
+    noSeats:'No seats available.',
+    myRegistrations:'My Registrations', noRegs:'No registrations yet.',
+    pending:'Pending', approved:'Approved', cancelled:'Cancelled',
+    open:'Open', upcoming:'Upcoming', closed:'Closed',
+    date:'Date', startTime:'Start Time', duration:'Duration', location:'Location',
+    minutes:'minutes', subject:'Subject', totalSeats:'Total Seats',
+    searchExams:'Search exams...', allStatuses:'All Statuses',
+    totalStudents:'Total Students', totalExams:'Total Exams',
+    pendingReviews:'Pending Reviews', approve:'Approve', cancel:'Cancel',
+    noExams:'No exams found.', back:'Back', status:'Status',
+    regNumber:'Registration Number', cancelReg:'Cancel Registration',
+    formStep1:'Personal Info', formStep2:'Account Details', formStep3:'Done',
+    next:'Next', prev:'Previous', submit:'Submit',
+    idHint:'Your Student ID will be used to log in — remember it!',
+    strength:'Password strength', weak:'Weak', fair:'Fair', strong:'Strong',
+  },
+  am:{
+    appName:'የፈተና ምዝገባ ስርዓት', home:'ዋና ገጽ', exams:'ያሉ ፈተናዎች', dashboard:'ዳሽቦርድ',
+    admin:'አስተዳዳሪ ፓናል', login:'ግባ', logout:'ውጣ', register:'ምዝገባ',
+    heroTitle:'አገር አቀፍ እና ተቋማዊ የፈተና ፖርታል',
+    heroSub:'የአካዳሚክ ፈተናዎችን ለመመዝገብ እና ለማስተዳደር ደህንነቱ የተጠበቀ መግቢያ።',
+    viewExams:'ፈተናዎችን ይመልከቱ', createAccount:'አካውንት ፍጠር',
+    fullName:'ሙሉ ስም', studentId:'የተማሪ መታወቂያ', email:'ኢሜይል አድራሻ',
+    phone:'ስልክ ቁጥር (አማራጭ)', department:'ክፍለ ትምህርት (አማራጭ)', year:'ዓመት (አማራጭ)',
+    password:'የተማሪ መታወቂያ (እንደ 암호 ይጠቅማል)', confirmId:'የተማሪ መታወቂያ ያረጋግጡ',
+    alreadyHave:'አካውንት አለዎት?', dontHave:'አካውንት የለዎትም?',
+    loginSuccess:'እንኳን ደህና መጡ!', registerSuccess:'አካውንት በተሳካ ሁኔታ ተፈጥሯል!',
+    invalidCreds:'ኢሜይሉ ወይም የተማሪ መታወቂያ ትክክለኛ አይደለም።',
+    idMismatch:'የተማሪ መታወቂያዎች አይዛመዱም።', emailTaken:'ይህ ኢሜይል አስቀድሞ ተመዝግቧል።',
+    registerForExam:'ለፈተና ተመዝገቡ', seatsAvail:'ያሉ ቦታዎች',
+    regSuccess:'ምዝገባ ተልኳል! የአስተዳዳሪ ማጽደቅ እየጠበቀ ነው።',
+    alreadyReg:'ለዚህ ፈተና አስቀድመው ተመዝግበዋል።',
+    noSeats:'ምንም ቦታ የለም።',
+    myRegistrations:'የእኔ ምዝገባዎች', noRegs:'ምንም ምዝገባ የለም።',
+    pending:'በጥበቃ ላይ', approved:'ተቀባይነት አግኝቷል', cancelled:'ተሰርዟል',
+    open:'ክፍት', upcoming:'መጪ', closed:'ዝግ',
+    date:'ቀን', startTime:'የመጀመሪያ ሰዓት', duration:'ጊዜ', location:'ቦታ',
+    minutes:'ደቂቃዎች', subject:'ትምህርት', totalSeats:'ጠቅላላ ቦታዎች',
+    searchExams:'ፈተናዎችን ይፈልጉ...', allStatuses:'ሁሉም ሁኔታዎች',
+    totalStudents:'ጠቅላላ ተማሪዎች', totalExams:'ጠቅላላ ፈተናዎች',
+    pendingReviews:'የሚጠበቁ ምዝገባዎች', approve:'አጽድቅ', cancel:'ሰርዝ',
+    noExams:'ምንም ፈተና አልተገኘም።', back:'ተመለስ', status:'ሁኔታ',
+    regNumber:'የምዝገባ ቁጥር', cancelReg:'ምዝገባውን ሰርዝ',
+    formStep1:'የግል መረጃ', formStep2:'የአካውንት ዝርዝር', formStep3:'ተጠናቀቀ',
+    next:'ቀጣይ', prev:'ተመለስ', submit:'አስገባ',
+    idHint:'የተማሪ መታወቂያዎ ለመግባት ይጠቅማል — ያስታውሱ!',
+    strength:'የሚስጥር ቃል ጥንካሬ', weak:'ደካማ', fair:'መካከለኛ', strong:'ጠንካራ',
+  }
+};
+function t(key){ return T[STATE.lang][key] || key }
+
+// ==================== STATE ====================
+const STATE = {
+  page: 'home',
+  lang: STORE.getLang(),
+  user: STORE.getCurrentUser(),
+  selectedExam: null,
+  searchQuery: '',
+  statusFilter: 'all',
+  regStep: 1,
+  regForm: { fullName:'', studentId:'', email:'', phone:'', department:'', year:'', confirmId:'' },
+  regError: '',
+  regMsg: '',
+  loginForm: { email:'', studentId:'' },
+  loginError: '',
+  mobileMenuOpen: false,
+  examMsg: '',
+  examError: '',
+  adminTab: 'exams',
+  editExam: null,
+  examForm: {},
+};
+
+// ==================== UTILS ====================
+function genId(){ return Date.now().toString(36)+Math.random().toString(36).slice(2) }
+function genRegNum(){ return 'REG-'+Date.now().toString().slice(-6)+'-'+Math.floor(Math.random()*900+100) }
+
+function getSeatsUsed(examId){
+  return STORE.getRegistrations().filter(r=>r.examId===examId && r.status!=='cancelled').length;
+}
+
+function getExams(){
+  const saved = localStorage.getItem('ers_exams');
+  if(!saved) { localStorage.setItem('ers_exams', JSON.stringify(EXAMS)); return EXAMS; }
+  try{ return JSON.parse(saved) }catch(e){ return EXAMS }
+}
+function saveExams(exams){ localStorage.setItem('ers_exams', JSON.stringify(exams)) }
+
+function idStrength(id){
+  if(!id) return 0;
+  let score=0;
+  if(id.length>=6) score++;
+  if(id.length>=10) score++;
+  if(/[A-Z]/.test(id)) score++;
+  if(/[0-9]/.test(id)) score++;
+  if(/[-_]/.test(id)) score++;
+  return Math.min(3, Math.ceil(score/1.5));
+}
+
+// ==================== NAVIGATION ====================
+function navigate(page, extra={}){
+  STATE.page=page;
+  STATE.regStep=1;
+  STATE.regError='';
+  STATE.regMsg='';
+  STATE.loginError='';
+  STATE.examMsg='';
+  STATE.examError='';
+  STATE.mobileMenuOpen=false;
+  if(extra.exam) STATE.selectedExam=extra.exam;
+  render();
+  window.scrollTo(0,0);
+}
+
+// ==================== AUTH ====================
+function doLogin(e){
+  e.preventDefault();
+  const {email, studentId} = STATE.loginForm;
+  const students = STORE.getStudents();
+  const found = students.find(s=>s.email.toLowerCase()===email.toLowerCase() && s.studentId===studentId);
+  if(!found){ STATE.loginError=t('invalidCreds'); render(); return; }
+  STATE.user=found;
+  STORE.setCurrentUser(found);
+  STATE.loginError='';
+  navigate(found.isAdmin?'admin':'dashboard');
+}
+
+function doRegister(){
+  const {fullName,studentId,email,phone,department,year,confirmId}=STATE.regForm;
+  if(studentId!==confirmId){ STATE.regError=t('idMismatch'); render(); return; }
+  const students=STORE.getStudents();
+  if(students.find(s=>s.email.toLowerCase()===email.toLowerCase())){ STATE.regError=t('emailTaken'); render(); return; }
+  const newStudent={
+    id:genId(), studentId, fullName, email,
+    phone:phone||'', department:department||'', year:year?parseInt(year):0,
+    isAdmin:false, createdAt:new Date().toISOString()
+  };
+  students.push(newStudent);
+  STORE.saveStudents(students);
+  STATE.user=newStudent;
+  STORE.setCurrentUser(newStudent);
+  STATE.regStep=3;
+  render();
+  setTimeout(()=>navigate('dashboard'),1800);
+}
+
+function doLogout(){ STATE.user=null; STORE.logout(); navigate('home'); }
+
+// ==================== REGISTRATIONS ====================
+function registerForExam(exam){
+  if(!STATE.user){ navigate('login'); return; }
+  const regs=STORE.getRegistrations();
+  if(regs.find(r=>r.examId===exam.id && r.studentId===STATE.user.id && r.status!=='cancelled')){
+    STATE.examError=t('alreadyReg'); render(); return;
+  }
+  const seatsUsed=getSeatsUsed(exam.id);
+  if(seatsUsed>=exam.totalSeats){ STATE.examError=t('noSeats'); render(); return; }
+  regs.push({
+    id:genId(), examId:exam.id, studentId:STATE.user.id,
+    status:'pending', registrationNumber:genRegNum(), createdAt:new Date().toISOString()
+  });
+  STORE.saveRegistrations(regs);
+  STATE.examMsg=t('regSuccess');
+  STATE.examError='';
+  render();
+}
+
+function cancelReg(regId){
+  const regs=STORE.getRegistrations();
+  const idx=regs.findIndex(r=>r.id===regId);
+  if(idx>-1){ regs[idx].status='cancelled'; STORE.saveRegistrations(regs); }
+  render();
+}
+
+function approveReg(regId){
+  const regs=STORE.getRegistrations();
+  const idx=regs.findIndex(r=>r.id===regId);
+  if(idx>-1){ regs[idx].status='approved'; STORE.saveRegistrations(regs); }
+  render();
+}
+
+// ==================== RENDER ====================
+function render(){
+  document.getElementById('app').innerHTML = renderApp();
+  attachEvents();
+  // update lang class
+  if(STATE.lang==='am') document.body.classList.add('am');
+  else document.body.classList.remove('am');
+}
+
+function renderApp(){
+  return `
+    ${renderNav()}
+    <main class="min-h-screen">
+      ${renderPage()}
+    </main>
+    ${renderFooter()}
+  `;
+}
+
+function renderNav(){
+  const user=STATE.user;
+  const isAdmin=user?.isAdmin;
+  const links=[
+    {page:'home',label:t('home')},
+    {page:'exams',label:t('exams')},
+    ...(user&&!isAdmin?[{page:'dashboard',label:t('dashboard')}]:[]),
+    ...(isAdmin?[{page:'admin',label:t('admin')}]:[]),
+  ];
+  return `
+  <header style="background:#0d7f72;position:sticky;top:0;z-index:50;border-bottom:1px solid rgba(255,255,255,.15)">
+    <div style="max-width:1200px;margin:0 auto;padding:0 1rem;height:60px;display:flex;align-items:center;justify-content:space-between;gap:1rem">
+      <div style="display:flex;align-items:center;gap:1.5rem">
+        <button onclick="navigate('home')" style="display:flex;align-items:center;gap:.5rem;font-weight:700;font-size:1.05rem;color:#fff;background:none;border:none;cursor:pointer">
+          📚 <span class="hide-mobile">${t('appName')}</span>
+        </button>
+        <nav style="display:flex;gap:.25rem" class="hide-mobile">
+          ${links.map(l=>`<button onclick="navigate('${l.page}')" class="nav-link ${STATE.page===l.page?'active':''}">${l.label}</button>`).join('')}
+        </nav>
+      </div>
+      <div style="display:flex;align-items:center;gap:.5rem">
+        <button onclick="toggleLang()" class="btn btn-outline" style="padding:.3rem .75rem;font-size:.85rem;font-weight:700">
+          ${STATE.lang==='en'?'አማ':'EN'}
+        </button>
+        ${user ? `
+          <div class="hide-mobile" style="display:flex;align-items:center;gap:.5rem">
+            <span style="background:rgba(255,255,255,.15);color:#fff;padding:.3rem .75rem;border-radius:9999px;font-size:.85rem">${user.fullName}</span>
+            <button onclick="doLogout()" class="btn" style="background:rgba(255,255,255,.1);color:#fff;padding:.3rem .7rem;font-size:.85rem">${t('logout')}</button>
+          </div>
+        ` : `
+          <button onclick="navigate('login')" class="btn btn-ghost hide-mobile" style="color:#fff">${t('login')}</button>
+          <button onclick="navigate('register')" class="btn" style="background:#f59e0b;color:#1a1a1a;padding:.35rem .9rem">${t('register')}</button>
+        `}
+        <button onclick="STATE.mobileMenuOpen=!STATE.mobileMenuOpen;render()" style="background:none;border:none;color:#fff;cursor:pointer;font-size:1.4rem;display:none" id="mob-btn">☰</button>
+      </div>
+    </div>
+    ${STATE.mobileMenuOpen ? `
+    <div style="background:#0a6862;padding:.75rem 1rem;display:flex;flex-direction:column;gap:.25rem">
+      ${links.map(l=>`<button onclick="navigate('${l.page}')" style="color:#fff;background:none;border:none;text-align:left;padding:.5rem .75rem;border-radius:.4rem;font-size:.95rem;cursor:pointer">${l.label}</button>`).join('')}
+      ${user?`<button onclick="doLogout()" style="color:#fca5a5;background:none;border:none;text-align:left;padding:.5rem .75rem;font-size:.95rem;cursor:pointer">${t('logout')}</button>`:`<button onclick="navigate('login')" style="color:#fff;background:none;border:none;text-align:left;padding:.5rem .75rem;font-size:.95rem;cursor:pointer">${t('login')}</button>`}
+    </div>`:''}
+  </header>
+  <style>@media(max-width:640px){#mob-btn{display:block!important}}</style>
+  `;
+}
+
+function renderFooter(){
+  return `<footer style="background:#f0f9f8;border-top:1px solid #d6e9e7;padding:1.5rem 1rem;text-align:center;color:#6b7280;font-size:.85rem;margin-top:3rem">
+    &copy; ${new Date().getFullYear()} ${t('appName')}
+  </footer>`;
+}
+
+function renderPage(){
+  switch(STATE.page){
+    case 'home':     return renderHome();
+    case 'exams':    return renderExams();
+    case 'exam':     return renderExamDetail();
+    case 'login':    return renderLogin();
+    case 'register': return renderRegister();
+    case 'dashboard':return renderDashboard();
+    case 'admin':    return renderAdmin();
+    default:         return renderHome();
+  }
+}
+
+// ==================== HOME PAGE ====================
+function renderHome(){
+  const openExams=getExams().filter(e=>e.status==='open');
+  return `
+  <section style="background:linear-gradient(135deg,#0d7f72 0%,#0a6458 100%);color:#fff;padding:4rem 1rem;text-align:center;position:relative;overflow:hidden">
+    <div style="max-width:700px;margin:0 auto;position:relative;z-index:1">
+      <div style="font-size:3rem;margin-bottom:1rem">📚</div>
+      <h1 style="font-size:clamp(1.6rem,4vw,2.5rem);font-weight:800;margin-bottom:1rem;line-height:1.25">${t('heroTitle')}</h1>
+      <p style="font-size:1.05rem;opacity:.85;margin-bottom:2rem;max-width:550px;margin-left:auto;margin-right:auto">${t('heroSub')}</p>
+      <div style="display:flex;gap:1rem;justify-content:center;flex-wrap:wrap">
+        <button onclick="navigate('exams')" class="btn" style="background:#fff;color:#0d7f72;font-size:1rem;padding:.7rem 1.8rem">${t('viewExams')} →</button>
+        <button onclick="navigate('register')" class="btn btn-outline" style="border-color:rgba(255,255,255,.5);color:#fff;font-size:1rem;padding:.7rem 1.8rem">${t('register')}</button>
+      </div>
+    </div>
+  </section>
+
+  <section style="background:#fff;padding:2rem 1rem;border-bottom:1px solid #e5e7eb">
+    <div style="max-width:900px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1.5rem;text-align:center">
+      ${[['✅','Official Platform','Recognized by national examination bodies'],['⏱️','Real-time Updates','Instant registration & status tracking'],['🌐','Bilingual Support','Full support in English and Amharic']].map(([ic,ti,de])=>`
+        <div style="padding:1rem">
+          <div style="font-size:2rem;margin-bottom:.5rem">${ic}</div>
+          <div style="font-weight:700;margin-bottom:.25rem">${ti}</div>
+          <div style="font-size:.88rem;color:#6b7280">${de}</div>
+        </div>
+      `).join('')}
+    </div>
+  </section>
+
+  <section style="max-width:1100px;margin:2.5rem auto;padding:0 1rem">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.25rem;flex-wrap:wrap;gap:.5rem">
+      <h2 style="font-size:1.4rem;font-weight:700">${t('exams')}</h2>
+      <button onclick="navigate('exams')" class="btn btn-outline" style="font-size:.88rem">${t('viewExams')} →</button>
+    </div>
+    ${openExams.length===0?`<div class="card" style="padding:2.5rem;text-align:center;color:#9ca3af">📭 ${t('noExams')}</div>`:
+      `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:1.25rem">
+        ${openExams.slice(0,3).map(e=>renderExamCard(e)).join('')}
+      </div>`}
+  </section>
+  `;
+}
+
+// ==================== EXAM CARD ====================
+function renderExamCard(exam){
+  const used=getSeatsUsed(exam.id);
+  const left=exam.totalSeats-used;
+  const pct=Math.round(used/exam.totalSeats*100);
+  const name=STATE.lang==='am'&&exam.titleAm?exam.titleAm:exam.title;
+  const sub=STATE.lang==='am'&&exam.subjectAm?exam.subjectAm:exam.subject;
+  const loc=STATE.lang==='am'&&exam.locationAm?exam.locationAm:exam.location;
+  const sbadge=exam.status==='open'?`<span class="badge badge-green">${t('open')}</span>`:exam.status==='upcoming'?`<span class="badge badge-blue">${t('upcoming')}</span>`:`<span class="badge badge-gray">${t('closed')}</span>`;
+  return `
+  <div class="card" style="padding:1.2rem;display:flex;flex-direction:column;gap:.75rem">
+    <div>${sbadge}</div>
+    <div>
+      <div style="font-weight:700;font-size:.97rem;line-height:1.35;margin-bottom:.2rem">${name}</div>
+      <div style="color:#0d7f72;font-size:.88rem;font-weight:600">${sub}</div>
+    </div>
+    <div style="font-size:.83rem;color:#6b7280;display:flex;flex-direction:column;gap:.3rem">
+      <div>📅 ${exam.examDate} &nbsp;⏰ ${exam.startTime}</div>
+      <div>📍 ${loc}</div>
+      <div>👥 ${left} / ${exam.totalSeats} ${t('seatsAvail')}</div>
+    </div>
+    <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+    <button onclick="navigate('exam',{exam:${JSON.stringify(exam).replace(/"/g,'&quot;')}})" class="btn btn-primary" style="width:100%;font-size:.88rem" ${exam.status==='closed'?'disabled':''}>${exam.status==='closed'?'Registration Closed':t('registerForExam')}</button>
+  </div>
+  `;
+}
+
+// ==================== EXAMS PAGE ====================
+function renderExams(){
+  const all=getExams();
+  const filtered=all.filter(e=>{
+    const q=STATE.searchQuery.toLowerCase();
+    const matchQ=!q||e.title.toLowerCase().includes(q)||e.subject.toLowerCase().includes(q)||(e.titleAm||'').includes(q);
+    const matchS=STATE.statusFilter==='all'||e.status===STATE.statusFilter;
+    return matchQ&&matchS;
+  });
+  return `
+  <div style="max-width:1100px;margin:2rem auto;padding:0 1rem">
+    <h1 style="font-size:1.75rem;font-weight:800;margin-bottom:.4rem">${t('exams')}</h1>
+    <p style="color:#6b7280;margin-bottom:1.5rem">Browse and register for upcoming examinations</p>
+    <div style="display:flex;gap:.75rem;margin-bottom:1.5rem;flex-wrap:wrap">
+      <input type="text" class="input" placeholder="${t('searchExams')}" value="${STATE.searchQuery}" oninput="STATE.searchQuery=this.value;render()" style="flex:1;min-width:200px"/>
+      <select class="input" style="width:180px" onchange="STATE.statusFilter=this.value;render()">
+        <option value="all" ${STATE.statusFilter==='all'?'selected':''}>${t('allStatuses')}</option>
+        <option value="open" ${STATE.statusFilter==='open'?'selected':''}>${t('open')}</option>
+        <option value="upcoming" ${STATE.statusFilter==='upcoming'?'selected':''}>${t('upcoming')}</option>
+        <option value="closed" ${STATE.statusFilter==='closed'?'selected':''}>${t('closed')}</option>
+      </select>
+    </div>
+    ${filtered.length===0?`<div class="card" style="padding:3rem;text-align:center;color:#9ca3af">📭 ${t('noExams')}</div>`:
+      `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:1.25rem">
+        ${filtered.map(e=>renderExamCard(e)).join('')}
+      </div>`}
+  </div>`;
+}
+
+// ==================== EXAM DETAIL ====================
+function renderExamDetail(){
+  const exam=STATE.selectedExam;
+  if(!exam) return `<div style="padding:2rem;text-align:center"><button onclick="navigate('exams')" class="btn btn-outline">← ${t('back')}</button></div>`;
+  const used=getSeatsUsed(exam.id);
+  const left=exam.totalSeats-used;
+  const pct=Math.round(used/exam.totalSeats*100);
+  const name=STATE.lang==='am'&&exam.titleAm?exam.titleAm:exam.title;
+  const sub=STATE.lang==='am'&&exam.subjectAm?exam.subjectAm:exam.subject;
+  const loc=STATE.lang==='am'&&exam.locationAm?exam.locationAm:exam.location;
+  const desc=STATE.lang==='am'&&exam.descriptionAm?exam.descriptionAm:exam.description;
+  return `
+  <div style="max-width:700px;margin:2rem auto;padding:0 1rem">
+    <button onclick="navigate('exams')" class="btn btn-ghost" style="margin-bottom:1rem">← ${t('back')}</button>
+    <div class="card" style="padding:1.75rem">
+      <span class="badge ${exam.status==='open'?'badge-green':exam.status==='upcoming'?'badge-blue':'badge-gray'}" style="margin-bottom:.75rem">${t(exam.status)}</span>
+      <h1 style="font-size:1.5rem;font-weight:800;margin-bottom:.25rem">${name}</h1>
+      <div style="color:#0d7f72;font-weight:600;margin-bottom:1rem">${sub}</div>
+      ${desc?`<p style="color:#6b7280;margin-bottom:1.25rem;line-height:1.6">${desc}</p>`:''}
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin-bottom:1.25rem">
+        ${[['📅',t('date'),exam.examDate],['⏰',t('startTime'),exam.startTime],['⏱️',t('duration'),exam.duration+' '+t('minutes')],['📍',t('location'),loc],['👥',t('seatsAvail'),left+' / '+exam.totalSeats]].map(([ic,lb,vl])=>`
+          <div class="card" style="padding:.75rem;display:flex;align-items:center;gap:.6rem">
+            <span style="font-size:1.3rem">${ic}</span>
+            <div><div style="font-size:.73rem;color:#9ca3af;font-weight:600;text-transform:uppercase">${lb}</div><div style="font-weight:700;font-size:.92rem">${vl}</div></div>
+          </div>
+        `).join('')}
+      </div>
+      <div style="margin-bottom:1rem">
+        <div style="display:flex;justify-content:space-between;font-size:.83rem;margin-bottom:.3rem"><span style="color:#6b7280">Registration progress</span><span style="font-weight:600">${pct}%</span></div>
+        <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+      </div>
+      ${STATE.examMsg?`<div class="alert-success" style="margin-bottom:1rem">✅ ${STATE.examMsg}</div>`:''}
+      ${STATE.examError?`<div class="alert-error" style="margin-bottom:1rem">❌ ${STATE.examError}</div>`:''}
+      ${!STATE.user?`
+        <div style="display:flex;gap:.75rem;flex-wrap:wrap">
+          <button onclick="navigate('login')" class="btn btn-primary" style="flex:1">${t('login')} to Register</button>
+          <button onclick="navigate('register')" class="btn btn-outline" style="flex:1">${t('createAccount')}</button>
+        </div>
+      `:!STATE.examMsg?`
+        <button onclick="registerForExam(${JSON.stringify(exam).replace(/"/g,'&quot;')})" class="btn btn-primary" style="width:100%;font-size:1rem;padding:.7rem" ${exam.status==='closed'||left<=0?'disabled':''}>${left<=0?'Exam is Full':exam.status==='closed'?'Registration Closed':t('registerForExam')}</button>
+      `:''}
+    </div>
+  </div>`;
+}
+
+// ==================== LOGIN PAGE ====================
+function renderLogin(){
+  return `
+  <div style="min-height:80vh;display:flex;align-items:center;justify-content:center;padding:2rem 1rem;background:#f4f9f9">
+    <div style="width:100%;max-width:420px">
+      <div style="text-align:center;margin-bottom:1.5rem">
+        <div style="font-size:2.5rem;margin-bottom:.5rem">🔐</div>
+        <h1 style="font-size:1.6rem;font-weight:800">${t('login')}</h1>
+        <p style="color:#6b7280;font-size:.9rem">Enter your email and Student ID</p>
+      </div>
+      <div class="card" style="padding:1.75rem">
+        ${STATE.loginError?`<div class="alert-error" style="margin-bottom:1rem">❌ ${STATE.loginError}</div>`:''}
+        <form onsubmit="doLogin(event)">
+          <div style="margin-bottom:1rem">
+            <label class="label">${t('email')}</label>
+            <input type="email" class="input" placeholder="you@example.com" value="${STATE.loginForm.email}" oninput="STATE.loginForm.email=this.value" required/>
+          </div>
+          <div style="margin-bottom:1.25rem">
+            <label class="label">${t('studentId')}</label>
+            <input type="text" class="input" placeholder="e.g. STU-2024-001" value="${STATE.loginForm.studentId}" oninput="STATE.loginForm.studentId=this.value" required/>
+            <div style="font-size:.75rem;color:#9ca3af;margin-top:.3rem">Use admin@exam.et / admin@exam.et for admin access</div>
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;padding:.65rem">${t('login')}</button>
+        </form>
+        <div style="text-align:center;margin-top:1rem;font-size:.88rem;color:#6b7280">
+          ${t('dontHave')} <button onclick="navigate('register')" style="color:#0d7f72;font-weight:600;background:none;border:none;cursor:pointer">${t('register')}</button>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ==================== REGISTER PAGE (Multi-step) ====================
+function renderRegister(){
+  const step=STATE.regStep;
+  const f=STATE.regForm;
+  const strength=idStrength(f.studentId);
+  const strengthLabel=strength<=1?t('weak'):strength===2?t('fair'):t('strong');
+  const strengthColor=strength<=1?'#ef4444':strength===2?'#f59e0b':'#22c55e';
+
+  if(step===3) return `
+    <div style="min-height:80vh;display:flex;align-items:center;justify-content:center;padding:2rem 1rem">
+      <div style="text-align:center;max-width:400px">
+        <div style="font-size:4rem;margin-bottom:1rem">🎉</div>
+        <h2 style="font-size:1.5rem;font-weight:800;margin-bottom:.5rem">${t('registerSuccess')}</h2>
+        <p style="color:#6b7280">Redirecting to your dashboard...</p>
+      </div>
+    </div>`;
+
+  const steps=[t('formStep1'),t('formStep2')];
+  return `
+  <div style="min-height:80vh;display:flex;align-items:center;justify-content:center;padding:2rem 1rem;background:#f4f9f9">
+    <div style="width:100%;max-width:500px">
+      <div style="text-align:center;margin-bottom:1.5rem">
+        <div style="font-size:2.5rem;margin-bottom:.5rem">📝</div>
+        <h1 style="font-size:1.6rem;font-weight:800">${t('createAccount')}</h1>
+      </div>
+
+      <!-- Stepper -->
+      <div style="display:flex;align-items:center;margin-bottom:1.75rem;padding:0 1rem">
+        ${steps.map((s,i)=>`
+          <div style="display:flex;align-items:center;flex:1">
+            <div style="display:flex;flex-direction:column;align-items:center;gap:.25rem">
+              <div class="step-dot" style="background:${step>i+1?'#22c55e':step===i+1?'#0d7f72':'#e5e7eb'};color:${step>=i+1?'#fff':'#9ca3af'}">${step>i+1?'✓':i+1}</div>
+              <span style="font-size:.72rem;font-weight:600;color:${step===i+1?'#0d7f72':'#9ca3af'}">${s}</span>
+            </div>
+            ${i<steps.length-1?`<div style="flex:1;height:2px;background:${step>i+1?'#22c55e':'#e5e7eb'};margin:0 .5rem;margin-bottom:1rem"></div>`:''}
+          </div>
+        `).join('')}
+      </div>
+
+      <div class="card" style="padding:1.75rem">
+        ${STATE.regError?`<div class="alert-error" style="margin-bottom:1rem">❌ ${STATE.regError}</div>`:''}
+
+        ${step===1?`
+          <div style="display:flex;flex-direction:column;gap:1rem">
+            <div>
+              <label class="label">${t('fullName')} *</label>
+              <input type="text" class="input" placeholder="Abebe Girma" value="${f.fullName}" oninput="STATE.regForm.fullName=this.value" required/>
+            </div>
+            <div>
+              <label class="label">${t('email')} *</label>
+              <input type="email" class="input" placeholder="you@example.com" value="${f.email}" oninput="STATE.regForm.email=this.value" required/>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem">
+              <div>
+                <label class="label">${t('phone')}</label>
+                <input type="text" class="input" placeholder="+251911..." value="${f.phone}" oninput="STATE.regForm.phone=this.value"/>
+              </div>
+              <div>
+                <label class="label">${t('year')}</label>
+                <input type="number" class="input" placeholder="1–6" min="1" max="6" value="${f.year}" oninput="STATE.regForm.year=this.value"/>
+              </div>
+            </div>
+            <div>
+              <label class="label">${t('department')}</label>
+              <input type="text" class="input" placeholder="e.g. Computer Science" value="${f.department}" oninput="STATE.regForm.department=this.value"/>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;margin-top:1.5rem">
+            <button onclick="nextStep1()" class="btn btn-primary" style="padding:.6rem 1.75rem">${t('next')} →</button>
+          </div>
+        `:`
+          <div style="display:flex;flex-direction:column;gap:1rem">
+            <div>
+              <label class="label">${t('studentId')} *</label>
+              <input type="text" class="input" placeholder="e.g. STU-2024-001" value="${f.studentId}" oninput="STATE.regForm.studentId=this.value;render()"/>
+              ${f.studentId?`
+              <div style="margin-top:.4rem">
+                <div style="display:flex;justify-content:space-between;font-size:.75rem;margin-bottom:.25rem">
+                  <span style="color:#9ca3af">${t('strength')}</span>
+                  <span style="color:${strengthColor};font-weight:600">${strengthLabel}</span>
+                </div>
+                <div style="height:.35rem;background:#e5e7eb;border-radius:9999px;overflow:hidden">
+                  <div style="height:100%;width:${strength/3*100}%;background:${strengthColor};border-radius:9999px;transition:width .3s"></div>
+                </div>
+              </div>`:''}
+            </div>
+            <div>
+              <label class="label">${t('confirmId')} *</label>
+              <input type="text" class="input" placeholder="Re-enter your Student ID" value="${f.confirmId}" oninput="STATE.regForm.confirmId=this.value"/>
+              ${f.confirmId&&f.studentId&&f.confirmId!==f.studentId?`<div style="color:#ef4444;font-size:.78rem;margin-top:.3rem">⚠️ ${t('idMismatch')}</div>`:''}
+              ${f.confirmId&&f.studentId&&f.confirmId===f.studentId?`<div style="color:#22c55e;font-size:.78rem;margin-top:.3rem">✅ Match!</div>`:''}
+            </div>
+            <div style="background:#fef9c3;border:1px solid #fde68a;border-radius:.5rem;padding:.75rem;font-size:.83rem;color:#92400e">
+              💡 ${t('idHint')}
+            </div>
+          </div>
+          <div style="display:flex;justify-content:space-between;margin-top:1.5rem">
+            <button onclick="STATE.regStep=1;STATE.regError='';render()" class="btn btn-outline">${t('prev')}</button>
+            <button onclick="nextStep2()" class="btn btn-primary" style="padding:.6rem 1.75rem">${t('submit')} ✓</button>
+          </div>
+        `}
+
+        <div style="text-align:center;margin-top:1rem;font-size:.88rem;color:#6b7280">
+          ${t('alreadyHave')} <button onclick="navigate('login')" style="color:#0d7f72;font-weight:600;background:none;border:none;cursor:pointer">${t('login')}</button>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+// ==================== DASHBOARD ====================
+function renderDashboard(){
+  if(!STATE.user){ navigate('login'); return ''; }
+  const user=STATE.user;
+  const allRegs=STORE.getRegistrations().filter(r=>r.studentId===user.id);
+  const exams=getExams();
+  const active=allRegs.filter(r=>r.status!=='cancelled');
+  const cancelled=allRegs.filter(r=>r.status==='cancelled');
+
+  return `
+  <div style="max-width:900px;margin:2rem auto;padding:0 1rem">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:1rem;margin-bottom:1.5rem">
+      <div>
+        <h1 style="font-size:1.75rem;font-weight:800">${t('dashboard')}</h1>
+        <p style="color:#6b7280">Welcome, <strong>${user.fullName}</strong></p>
+      </div>
+      <button onclick="doLogout()" class="btn btn-outline" style="font-size:.88rem">${t('logout')}</button>
+    </div>
+
+    <!-- Profile card -->
+    <div class="card" style="padding:1.25rem;display:flex;align-items:center;gap:1rem;margin-bottom:1.5rem;flex-wrap:wrap">
+      <div style="width:3rem;height:3rem;background:#0d7f72;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:1.4rem;font-weight:700;flex-shrink:0">${user.fullName[0].toUpperCase()}</div>
+      <div style="flex:1;min-width:0">
+        <div style="font-weight:700;font-size:1.05rem">${user.fullName}</div>
+        <div style="font-size:.83rem;color:#6b7280">${user.email} &bull; ${user.studentId}</div>
+        ${user.department?`<div style="font-size:.83rem;color:#6b7280">${user.department}${user.year?' · Year '+user.year:''}</div>`:''}
+      </div>
+      <div style="display:flex;gap:.75rem">
+        <div style="text-align:center;padding:.5rem 1rem;background:#f0fdf4;border-radius:.5rem">
+          <div style="font-size:1.3rem;font-weight:800;color:#0d7f72">${allRegs.length}</div>
+          <div style="font-size:.72rem;color:#6b7280">Total</div>
+        </div>
+        <div style="text-align:center;padding:.5rem 1rem;background:#fef9c3;border-radius:.5rem">
+          <div style="font-size:1.3rem;font-weight:800;color:#854d0e">${allRegs.filter(r=>r.status==='pending').length}</div>
+          <div style="font-size:.72rem;color:#6b7280">Pending</div>
+        </div>
+        <div style="text-align:center;padding:.5rem 1rem;background:#f0fdf4;border-radius:.5rem">
+          <div style="font-size:1.3rem;font-weight:800;color:#166534">${allRegs.filter(r=>r.status==='approved').length}</div>
+          <div style="font-size:.72rem;color:#6b7280">Approved</div>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;gap:.5rem">
+      <h2 style="font-size:1.2rem;font-weight:700">${t('myRegistrations')}</h2>
+      <button onclick="navigate('exams')" class="btn btn-outline" style="font-size:.85rem">${t('viewExams')}</button>
+    </div>
+
+    ${active.length===0?`<div class="card" style="padding:2.5rem;text-align:center;color:#9ca3af">
+      <div style="font-size:2rem;margin-bottom:.5rem">📋</div>
+      <div style="font-weight:600;margin-bottom:.25rem">${t('noRegs')}</div>
+      <button onclick="navigate('exams')" class="btn btn-primary" style="margin-top:.75rem;font-size:.9rem">${t('viewExams')}</button>
+    </div>`:
+    `<div style="display:flex;flex-direction:column;gap:.75rem">
+      ${active.map(reg=>{
+        const exam=exams.find(e=>e.id===reg.examId);
+        const name=exam?(STATE.lang==='am'&&exam.titleAm?exam.titleAm:exam.title):'Unknown Exam';
+        const sub=exam?(STATE.lang==='am'&&exam.subjectAm?exam.subjectAm:exam.subject):'';
+        const badgeCls=reg.status==='approved'?'badge-green':reg.status==='pending'?'badge-yellow':'badge-gray';
+        return `<div class="card" style="padding:1rem">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:.5rem">
+            <div style="flex:1;min-width:0">
+              <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:.25rem">
+                <span class="badge ${badgeCls}">${t(reg.status)}</span>
+                <span style="font-size:.75rem;color:#9ca3af;font-family:monospace">${reg.registrationNumber}</span>
+              </div>
+              <div style="font-weight:700;font-size:.97rem">${name}</div>
+              <div style="font-size:.85rem;color:#0d7f72;font-weight:600">${sub}</div>
+              ${exam?`<div style="font-size:.8rem;color:#9ca3af;margin-top:.3rem">📅 ${exam.examDate} &nbsp;⏰ ${exam.startTime}</div>`:''}
+              ${reg.status==='pending'?`<div style="font-size:.75rem;background:#fef9c3;border:1px solid #fde68a;color:#854d0e;border-radius:.35rem;padding:.2rem .5rem;display:inline-block;margin-top:.4rem">⏳ Awaiting admin approval</div>`:''}
+              ${reg.status==='approved'?`<div style="font-size:.75rem;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;border-radius:.35rem;padding:.2rem .5rem;display:inline-block;margin-top:.4rem">✅ Registration confirmed</div>`:''}
+            </div>
+            ${reg.status==='pending'?`<button onclick="cancelReg('${reg.id}')" class="btn btn-danger" style="font-size:.8rem;padding:.35rem .75rem">${t('cancel')}</button>`:''}
+          </div>
+        </div>`;
+      }).join('')}
+    </div>`}
+
+    ${cancelled.length>0?`
+    <div style="margin-top:1.5rem">
+      <h3 style="font-size:.9rem;font-weight:600;color:#9ca3af;margin-bottom:.75rem">Cancelled Registrations</h3>
+      <div style="display:flex;flex-direction:column;gap:.5rem">
+        ${cancelled.map(reg=>{
+          const exam=exams.find(e=>e.id===reg.examId);
+          const name=exam?exam.title:'Unknown';
+          return `<div class="card" style="padding:.75rem;opacity:.55;display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <div style="font-size:.9rem;font-weight:600;text-decoration:line-through">${name}</div>
+              <div style="font-size:.75rem;color:#9ca3af">${reg.registrationNumber}</div>
+            </div>
+            <span class="badge badge-gray">${t('cancelled')}</span>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>`:''}
+  </div>`;
+}
+
+// ==================== ADMIN PAGE ====================
+function renderAdmin(){
+  if(!STATE.user?.isAdmin){ navigate('home'); return ''; }
+  const students=STORE.getStudents().filter(s=>!s.isAdmin);
+  const allRegs=STORE.getRegistrations();
+  const exams=getExams();
+  const pending=allRegs.filter(r=>r.status==='pending');
+
+  return `
+  <div style="max-width:1100px;margin:2rem auto;padding:0 1rem">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;margin-bottom:1.5rem">
+      <div style="display:flex;align-items:center;gap:.75rem">
+        <span style="font-size:1.5rem">🛡️</span>
+        <div><h1 style="font-size:1.5rem;font-weight:800">Admin Dashboard</h1><p style="font-size:.85rem;color:#6b7280">${STATE.user.fullName}</p></div>
+      </div>
+      <button onclick="doLogout()" class="btn btn-outline" style="font-size:.85rem">${t('logout')}</button>
+    </div>
+
+    <!-- Stats -->
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1rem;margin-bottom:1.75rem">
+      ${[[students.length,t('totalStudents'),'👥','#dbeafe','#1e40af'],[exams.length,t('totalExams'),'📋','#e0fdf4','#065f46'],[pending.length,t('pendingReviews'),'⏳','#fef9c3','#854d0e'],[allRegs.filter(r=>r.status==='approved').length,'Approved','✅','#f0fdf4','#166534']].map(([v,l,ic,bg,tc])=>`
+        <div class="card" style="padding:1.1rem;background:${bg}">
+          <div style="font-size:1.5rem">${ic}</div>
+          <div style="font-size:1.75rem;font-weight:800;color:${tc}">${v}</div>
+          <div style="font-size:.78rem;color:${tc};opacity:.8">${l}</div>
+        </div>
+      `).join('')}
+    </div>
+
+    <!-- Tabs -->
+    <div style="display:flex;gap:.5rem;margin-bottom:1.25rem">
+      ${[['regs','Registrations 📋'],['students','Students 👥'],['exams','Exams 📚']].map(([k,l])=>`
+        <button onclick="STATE.adminTab='${k}';render()" class="tab ${STATE.adminTab===k?'active':''}">${l}</button>
+      `).join('')}
+    </div>
+
+    ${STATE.adminTab==='regs'?`
+      <div style="display:flex;flex-direction:column;gap:.75rem">
+        ${allRegs.length===0?`<div class="card" style="padding:2rem;text-align:center;color:#9ca3af">No registrations yet.</div>`:''}
+        ${allRegs.sort((a,b)=>a.status==='pending'?-1:1).map(reg=>{
+          const exam=exams.find(e=>e.id===reg.examId);
+          const student=STORE.getStudents().find(s=>s.id===reg.studentId);
+          const badgeCls=reg.status==='approved'?'badge-green':reg.status==='pending'?'badge-yellow':'badge-gray';
+          return `<div class="card" style="padding:1rem">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:.75rem">
+              <div style="flex:1;min-width:0">
+                <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:.3rem">
+                  <span class="badge ${badgeCls}">${t(reg.status)}</span>
+                  <span style="font-size:.75rem;color:#9ca3af;font-family:monospace">${reg.registrationNumber}</span>
+                </div>
+                <div style="font-weight:700">${student?.fullName||'Unknown'}</div>
+                <div style="font-size:.83rem;color:#6b7280">${student?.email||''} &bull; ${student?.studentId||''}</div>
+                <div style="font-size:.83rem;color:#0d7f72;font-weight:600;margin-top:.2rem">${exam?.title||'Unknown Exam'}</div>
+                <div style="font-size:.78rem;color:#9ca3af">${exam?.examDate||''}</div>
+              </div>
+              ${reg.status==='pending'?`
+              <div style="display:flex;gap:.5rem">
+                <button onclick="approveReg('${reg.id}')" class="btn" style="background:#22c55e;color:#fff;font-size:.82rem;padding:.35rem .8rem">✅ ${t('approve')}</button>
+                <button onclick="cancelReg('${reg.id}')" class="btn btn-danger" style="font-size:.82rem;padding:.35rem .8rem">❌ ${t('cancel')}</button>
+              </div>`:`<div style="font-size:.78rem;color:#9ca3af">${new Date(reg.createdAt).toLocaleDateString()}</div>`}
+            </div>
+          </div>`;
+        }).join('')}
+      </div>
+    `:STATE.adminTab==='students'?`
+      <div style="display:flex;flex-direction:column;gap:.6rem">
+        ${students.length===0?`<div class="card" style="padding:2rem;text-align:center;color:#9ca3af">No students registered yet.</div>`:''}
+        ${students.map(s=>`<div class="card" style="padding:.85rem;display:flex;align-items:center;gap:.75rem">
+          <div style="width:2.4rem;height:2.4rem;background:#0d7f72;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;flex-shrink:0">${s.fullName[0].toUpperCase()}</div>
+          <div style="flex:1;min-width:0">
+            <div style="font-weight:700;font-size:.93rem">${s.fullName}</div>
+            <div style="font-size:.78rem;color:#6b7280">${s.email} &bull; ${s.studentId}${s.department?' · '+s.department:''}</div>
+          </div>
+          <div style="font-size:.78rem;color:#9ca3af">${new Date(s.createdAt).toLocaleDateString()}</div>
+        </div>`).join('')}
+      </div>
+    `:`
+      <div style="display:flex;flex-direction:column;gap:.75rem">
+        ${exams.map(exam=>{
+          const used=getSeatsUsed(exam.id);
+          const sbadge=exam.status==='open'?'badge-green':exam.status==='upcoming'?'badge-blue':'badge-gray';
+          return `<div class="card" style="padding:1rem;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.75rem">
+            <div style="flex:1;min-width:0">
+              <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:.25rem">
+                <span class="badge ${sbadge}">${t(exam.status)}</span>
+                <span style="font-size:.78rem;color:#9ca3af">${exam.examDate} &bull; ${exam.subject}</span>
+              </div>
+              <div style="font-weight:700;font-size:.95rem">${exam.title}</div>
+              <div style="font-size:.8rem;color:#6b7280">${used}/${exam.totalSeats} registered</div>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>
+    `}
+  </div>`;
+}
+
+// ==================== STEP VALIDATORS ====================
+function nextStep1(){
+  const f=STATE.regForm;
+  if(!f.fullName.trim()||!f.email.trim()){ STATE.regError='Please fill in all required fields.'; render(); return; }
+  if(!/^[^@]+@[^@]+.[^@]+$/.test(f.email)){ STATE.regError='Please enter a valid email address.'; render(); return; }
+  STATE.regError=''; STATE.regStep=2; render();
+}
+function nextStep2(){
+  const f=STATE.regForm;
+  if(!f.studentId.trim()){ STATE.regError='Please enter your Student ID.'; render(); return; }
+  if(f.studentId!==f.confirmId){ STATE.regError=t('idMismatch'); render(); return; }
+  STATE.regError='';
+  doRegister();
+}
+
+// ==================== OTHER ====================
+function toggleLang(){ STATE.lang=STATE.lang==='en'?'am':'en'; STORE.setLang(STATE.lang); render(); }
+
+function attachEvents(){
+  // Events are all inline onclick so nothing special needed
+}
+
+// ==================== INIT ====================
+window.onload = function(){ render(); }
+</script>
+
+<div id="app"></div>
+</body>
+</html>
